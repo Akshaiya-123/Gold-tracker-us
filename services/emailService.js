@@ -1,0 +1,158 @@
+const { getTransporter } = require('../config/email');
+const config = require('../config/env');
+const { formatINR } = require('../utils/helpers');
+
+/**
+ * Send rich HTML Price Alert Email
+ */
+const sendPriceAlertEmail = async ({ to, alert, currentPrice, userName = 'Investor' }) => {
+  const transporter = getTransporter();
+  const recipient = to || config.email.user || 'user@example.com';
+  const metalName = alert.metal === 'gold' ? `Gold (${alert.purity})` : '999 Fine Silver';
+  const conditionWord = alert.condition === 'below' ? 'dropped below' : 'risen above';
+  const unitLabel = alert.unit === 'per_gram' ? 'per gram' : alert.unit === '10_grams' ? 'per 10g' : 'per kg';
+
+  const htmlContent = `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bullion Price Alert</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b1120; color: #f8fafc; margin: 0; padding: 24px; }
+      .container { max-width: 580px; margin: 0 auto; background: #111827; border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+      .header { background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); border-bottom: 2px solid #eab308; padding: 24px; text-align: center; }
+      .header h1 { margin: 0; color: #facc15; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+      .header p { margin: 6px 0 0 0; color: #94a3b8; font-size: 13px; }
+      .content { padding: 24px; }
+      .alert-banner { background: rgba(234, 179, 8, 0.1); border-left: 4px solid #eab308; padding: 16px; border-radius: 6px; margin-bottom: 20px; }
+      .alert-title { font-size: 16px; font-weight: 600; color: #fef08a; margin: 0 0 4px 0; }
+      .alert-desc { margin: 0; font-size: 14px; color: #cbd5e1; line-height: 1.5; }
+      .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+      .price-box { background: #1f2937; padding: 14px; border-radius: 8px; text-align: center; border: 1px solid #374151; }
+      .price-box .label { font-size: 11px; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.5px; margin-bottom: 4px; }
+      .price-box .val { font-size: 20px; font-weight: 700; color: #ffffff; }
+      .price-box.highlight .val { color: #facc15; }
+      .cta-btn { display: block; text-align: center; background: #eab308; color: #000000; text-decoration: none; font-weight: 600; padding: 12px 24px; border-radius: 6px; margin: 24px 0 16px 0; font-size: 14px; }
+      .footer { background: #0b1120; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #1f2937; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>Gold & Silver Tracker India</h1>
+        <p>Real-Time Bullion Monitoring & Automated Alert System</p>
+      </div>
+      <div class="content">
+        <div class="alert-banner">
+          <div class="alert-title">Price Target Triggered!</div>
+          <div class="alert-desc">
+            Hello <strong>${userName}</strong>, ${metalName} price has ${conditionWord} your target benchmark threshold.
+          </div>
+        </div>
+
+        <div class="price-grid">
+          <div class="price-box highlight">
+            <div class="label">Current Market Price</div>
+            <div class="val">${formatINR(currentPrice)}</div>
+          </div>
+          <div class="price-box">
+            <div class="label">Target Alert Level</div>
+            <div class="val">${formatINR(alert.targetPrice)}</div>
+          </div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #94a3b8; margin-top: 10px;">
+          <tr>
+            <td style="padding: 6px 0;">Commodity:</td>
+            <td style="padding: 6px 0; color: #ffffff; font-weight: 500; text-align: right;">${metalName}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0;">Unit Measure:</td>
+            <td style="padding: 6px 0; color: #ffffff; font-weight: 500; text-align: right;">${unitLabel}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0;">Trigger Condition:</td>
+            <td style="padding: 6px 0; color: #ffffff; font-weight: 500; text-align: right;">Price &lt;= ${formatINR(alert.targetPrice)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 6px 0;">Execution Time:</td>
+            <td style="padding: 6px 0; color: #ffffff; font-weight: 500; text-align: right;">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</td>
+          </tr>
+        </table>
+
+        <a href="${config.clientUrl}" class="cta-btn">View Live Market Dashboard</a>
+      </div>
+      <div class="footer">
+        This automated notification was generated by Gold & Silver Tracker India.<br/>
+        Benchmark rates sourced in reference to IBJA and Indian Spot Bullion Markets.
+      </div>
+    </div>
+  </body>
+  </html>
+  `;
+
+  try {
+    const info = await transporter.sendMail({
+      from: config.email.from,
+      to: recipient,
+      subject: `🚨 Bullion Alert: ${metalName} at ${formatINR(currentPrice)}/g`,
+      html: htmlContent,
+      text: `Bullion Alert: ${metalName} has reached ${formatINR(currentPrice)} (Target: ${formatINR(alert.targetPrice)}). View live at ${config.clientUrl}`,
+    });
+
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error(`[Email Service Error] Failed to send email to ${recipient}:`, err.message);
+    return { success: false, error: err.message };
+  }
+};
+
+/**
+ * Send test verification email
+ */
+const sendTestEmail = async ({ to }) => {
+  const transporter = getTransporter();
+  const recipient = to || config.email.user || 'user@example.com';
+
+  const htmlContent = `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>Test Notification</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background: #0f172a; color: #ffffff; padding: 20px;">
+    <div style="max-width: 500px; margin: auto; background: #1e293b; border-radius: 8px; padding: 24px; border: 1px solid #334155;">
+      <h2 style="color: #facc15; margin-top: 0;">Gold & Silver Tracker - Notification Test</h2>
+      <p style="color: #cbd5e1; font-size: 14px;">
+        Congratulations! Your email notification pipeline is configured correctly and ready to receive real-time Indian gold and silver price updates.
+      </p>
+      <div style="background: #0f172a; padding: 12px; border-radius: 6px; font-size: 13px; color: #94a3b8;">
+        Dispatched at: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+      </div>
+    </div>
+  </body>
+  </html>
+  `;
+
+  try {
+    const info = await transporter.sendMail({
+      from: config.email.from,
+      to: recipient,
+      subject: '✅ Verification: Email Alert Delivery System Active',
+      html: htmlContent,
+      text: 'Test Notification Delivered! Your email notifications are configured properly for Gold & Silver Tracker.',
+    });
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error('[Email Service Error] Test email failed:', err.message);
+    return { success: false, error: err.message };
+  }
+};
+
+module.exports = {
+  sendPriceAlertEmail,
+  sendTestEmail,
+};
